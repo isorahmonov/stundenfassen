@@ -233,6 +233,7 @@ export default function EmailVerfuegbarkeitButtonInner({
           text: vorschauText,
           pdfBase64,
           dateiname,
+          anzeigeName: mitarbeiterName || undefined,
         }),
       })
 

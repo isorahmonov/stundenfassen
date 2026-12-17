@@ -21,27 +21,48 @@ const base = {
 beforeEach(() => { sendMailMock.mockClear(); createTransportMock.mockClear() })
 
 describe("sendEmail – From-Header", () => {
-  it("verwendet gmailUser als from wenn kein absender", async () => {
+  it("ohne anzeigeName: from = gmailUser", async () => {
     await sendEmail(base)
-    expect(sendMailMock).toHaveBeenCalledOnce()
     expect(sendMailMock.mock.calls[0][0].from).toBe("login@gmail.com")
   })
 
-  it("setzt absender als from wenn angegeben", async () => {
-    await sendEmail({ ...base, absender: "Max Mustermann <max@beispiel.de>" })
-    expect(sendMailMock.mock.calls[0][0].from).toBe("Max Mustermann <max@beispiel.de>")
+  it("mit anzeigeName: from = 'Name <gmail>'", async () => {
+    await sendEmail({ ...base, anzeigeName: "Max Mustermann" })
+    expect(sendMailMock.mock.calls[0][0].from).toBe("Max Mustermann <login@gmail.com>")
   })
 
-  it("login-Zugangsdaten bleiben auf gmailUser/gmailAppPassword unabhängig vom absender", async () => {
-    await sendEmail({ ...base, absender: "Max Mustermann <max@beispiel.de>" })
+  it("login-Zugangsdaten immer gmailUser/gmailAppPassword", async () => {
+    await sendEmail({ ...base, anzeigeName: "Max" })
     expect(createTransportMock).toHaveBeenCalledWith({
       service: "gmail",
       auth: { user: "login@gmail.com", pass: "xxxx xxxx xxxx xxxx" },
     })
   })
+})
 
-  it("leerer absender fällt auf gmailUser zurück", async () => {
-    await sendEmail({ ...base, absender: "   " })
-    expect(sendMailMock.mock.calls[0][0].from).toBe("login@gmail.com")
+describe("sendEmail – Reply-To", () => {
+  it("ohne antwortAn: kein replyTo", async () => {
+    await sendEmail(base)
+    expect(sendMailMock.mock.calls[0][0].replyTo).toBeUndefined()
+  })
+
+  it("mit gültiger antwortAn: replyTo gesetzt", async () => {
+    await sendEmail({ ...base, antwortAn: "antwort@beispiel.de" })
+    expect(sendMailMock.mock.calls[0][0].replyTo).toBe("antwort@beispiel.de")
+  })
+
+  it("leere antwortAn: kein replyTo", async () => {
+    await sendEmail({ ...base, antwortAn: "   " })
+    expect(sendMailMock.mock.calls[0][0].replyTo).toBeUndefined()
+  })
+
+  it("antwortAn mit Zeilenumbruch: abgelehnt, kein replyTo", async () => {
+    await sendEmail({ ...base, antwortAn: "gut@beispiel.de\r\nBcc: bcc@beispiel.de" })
+    expect(sendMailMock.mock.calls[0][0].replyTo).toBeUndefined()
+  })
+
+  it("ungültiges E-Mail-Format: kein replyTo", async () => {
+    await sendEmail({ ...base, antwortAn: "kein-at-zeichen" })
+    expect(sendMailMock.mock.calls[0][0].replyTo).toBeUndefined()
   })
 })

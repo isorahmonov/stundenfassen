@@ -36,7 +36,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({
         konfiguriert: true,
         gmailUser: d.gmailUser as string,
-        absender: (d.absender as string | null) ?? "",
+        antwortAn: (d.antwortAn as string | null) ?? "",
       })
     }
     return NextResponse.json({ konfiguriert: false })
@@ -51,10 +51,10 @@ export async function POST(req: NextRequest) {
   try { uid = await ermittleUid(req) } catch (e) { return authFehler(e) }
 
   try {
-    const { gmailUser, gmailAppPassword, absender } = await req.json() as {
+    const { gmailUser, gmailAppPassword, antwortAn } = await req.json() as {
       gmailUser?: string
       gmailAppPassword?: string
-      absender?: string
+      antwortAn?: string
     }
     if (!gmailUser?.trim() || !gmailAppPassword?.trim()) {
       return NextResponse.json(
@@ -66,7 +66,7 @@ export async function POST(req: NextRequest) {
       {
         gmailUser: gmailUser.trim(),
         gmailAppPassword: gmailAppPassword.trim(),
-        absender: absender?.trim() || null,
+        antwortAn: antwortAn?.trim() || null,
       },
       { merge: true },
     )
@@ -83,7 +83,7 @@ export async function DELETE(req: NextRequest) {
 
   try {
     await adminDb.collection("secrets").doc(uid).set(
-      { gmailUser: null, gmailAppPassword: null, absender: null },
+      { gmailUser: null, gmailAppPassword: null, antwortAn: null },
       { merge: true },
     )
     return NextResponse.json({ ok: true })
