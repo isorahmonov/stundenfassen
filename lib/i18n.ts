@@ -235,6 +235,8 @@ export interface UiStrings {
   EMAIL_ENTFERNEN: string
   EMAIL_ENTFERNEN_FRAGE: string
   EMAIL_AKTUALISIEREN: string
+  EMAIL_ABSENDER_LABEL: string
+  EMAIL_ABSENDER_HINWEIS: string
   // Steuer section
   STEUER_KLASSE: string
   STEUER_KIRCHENSTEUER: string
@@ -698,6 +700,8 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_ENTFERNEN: "Entfernen",
     EMAIL_ENTFERNEN_FRAGE: "E-Mail-Konto wirklich entfernen?",
     EMAIL_AKTUALISIEREN: "Aktualisieren",
+    EMAIL_ABSENDER_LABEL: "Absender (optional)",
+    EMAIL_ABSENDER_HINWEIS: "Muss in Gmail unter \"Senden als\" verifiziert sein.",
     STEUER_KLASSE: "Steuerklasse",
     STEUER_KIRCHENSTEUER: "Kirchensteuer",
     STEUER_PAUSCHAL: "Lohnsteuer pauschal 25 % (§40a EStG)",
@@ -1132,6 +1136,8 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_ENTFERNEN: "Remove",
     EMAIL_ENTFERNEN_FRAGE: "Remove email account?",
     EMAIL_AKTUALISIEREN: "Update",
+    EMAIL_ABSENDER_LABEL: "Sender (optional)",
+    EMAIL_ABSENDER_HINWEIS: "Must be verified in Gmail under \"Send as\".",
     STEUER_KLASSE: "Tax class",
     STEUER_KIRCHENSTEUER: "Church tax",
     STEUER_PAUSCHAL: "Flat-rate wage tax 25% (§40a EStG)",
@@ -1566,6 +1572,8 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_ENTFERNEN: "Удалить",
     EMAIL_ENTFERNEN_FRAGE: "Удалить аккаунт электронной почты?",
     EMAIL_AKTUALISIEREN: "Обновить",
+    EMAIL_ABSENDER_LABEL: "Отправитель (необязательно)",
+    EMAIL_ABSENDER_HINWEIS: "Должен быть подтверждён в Gmail в разделе «Отправить как».",
     STEUER_KLASSE: "Налоговый класс",
     STEUER_KIRCHENSTEUER: "Церковный налог",
     STEUER_PAUSCHAL: "Паушальный налог 25% (§40a EStG)",
@@ -2000,6 +2008,8 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_ENTFERNEN: "Supprimer",
     EMAIL_ENTFERNEN_FRAGE: "Supprimer le compte e-mail ?",
     EMAIL_AKTUALISIEREN: "Mettre à jour",
+    EMAIL_ABSENDER_LABEL: "Expéditeur (optionnel)",
+    EMAIL_ABSENDER_HINWEIS: "Doit être vérifié dans Gmail sous « Envoyer en tant que ».",
     STEUER_KLASSE: "Classe fiscale",
     STEUER_KIRCHENSTEUER: "Taxe ecclésiastique",
     STEUER_PAUSCHAL: "Impôt salarial forfaitaire 25 % (§40a EStG)",

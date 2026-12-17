@@ -3,6 +3,7 @@ import nodemailer from "nodemailer"
 export async function sendEmail({
   gmailUser,
   gmailAppPassword,
+  absender,
   to,
   cc,
   betreff,
@@ -12,6 +13,7 @@ export async function sendEmail({
 }: {
   gmailUser: string
   gmailAppPassword: string
+  absender?: string
   to: string
   cc?: string
   betreff: string
@@ -24,7 +26,7 @@ export async function sendEmail({
     auth: { user: gmailUser, pass: gmailAppPassword },
   })
   await transporter.sendMail({
-    from: gmailUser,
+    from: absender?.trim() || gmailUser,
     to,
     ...(cc ? { cc } : {}),
     subject: betreff,

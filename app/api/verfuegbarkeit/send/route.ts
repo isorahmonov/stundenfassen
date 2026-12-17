@@ -32,6 +32,7 @@ export async function POST(req: NextRequest) {
     const secrets = secretsSnap.data()
     const gmailUser = secrets?.gmailUser as string | null | undefined
     const gmailAppPassword = secrets?.gmailAppPassword as string | null | undefined
+    const absender = (secrets?.absender as string | null | undefined) ?? undefined
 
     if (!gmailUser || !gmailAppPassword) {
       return NextResponse.json({ fehler: "KEIN_EMAIL_KONTO" }, { status: 422 })
@@ -52,7 +53,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ fehler: "Fehlende Pflichtfelder (to, betreff, pdfBase64, dateiname)" }, { status: 400 })
     }
 
-    await sendEmail({ gmailUser, gmailAppPassword, to, cc, betreff, text: text ?? "", pdfBase64, dateiname })
+    await sendEmail({ gmailUser, gmailAppPassword, absender, to, cc, betreff, text: text ?? "", pdfBase64, dateiname })
 
     await adminDb
       .collection("users")

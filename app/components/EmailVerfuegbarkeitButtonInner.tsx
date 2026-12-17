@@ -73,13 +73,14 @@ function ErfolgView({ an, cc, onSchliessen }: { an: string; cc: string; onSchlie
   useEffect(() => {
     const frame = requestAnimationFrame(() => setSichtbar(true))
     const interval = setInterval(() => {
-      setSekunden((s) => {
-        if (s <= 1) { ref.current(); return 0 }
-        return s - 1
-      })
+      setSekunden((s) => (s > 0 ? s - 1 : 0))
     }, 1000)
     return () => { cancelAnimationFrame(frame); clearInterval(interval) }
   }, [])
+
+  useEffect(() => {
+    if (sekunden === 0) ref.current()
+  }, [sekunden])
 
   return (
     <div className="flex flex-col items-center gap-5 py-6 px-2">

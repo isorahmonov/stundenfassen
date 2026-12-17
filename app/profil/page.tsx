@@ -99,6 +99,7 @@ export default function ProfilSeite() {
 
   const [emailKonfiguriert, setEmailKonfiguriert] = useState(false)
   const [emailGmailUser, setEmailGmailUser] = useState("")
+  const [emailAbsender, setEmailAbsender] = useState("")
   const [emailFormOffen, setEmailFormOffen] = useState(false)
   const [emailLaden, setEmailLaden] = useState(false)
 
@@ -140,19 +141,20 @@ export default function ProfilSeite() {
 
   async function ladeEmailConfig() {
     try {
-      const d = await api("/api/email-config") as { konfiguriert: boolean; gmailUser?: string }
+      const d = await api("/api/email-config") as { konfiguriert: boolean; gmailUser?: string; absender?: string }
       setEmailKonfiguriert(d.konfiguriert)
       setEmailGmailUser(d.gmailUser ?? "")
+      setEmailAbsender(d.absender ?? "")
       if (!d.konfiguriert) setEmailFormOffen(true)
     } catch { /* ignorieren */ }
   }
 
-  async function speichernEmailConfig(gmailUser: string, gmailAppPassword: string) {
+  async function speichernEmailConfig(gmailUser: string, gmailAppPassword: string, absender: string) {
     setEmailLaden(true)
     try {
       await api("/api/email-config", {
         method: "POST",
-        body: JSON.stringify({ gmailUser, gmailAppPassword }),
+        body: JSON.stringify({ gmailUser, gmailAppPassword, absender }),
       })
       await ladeEmailConfig()
       setEmailFormOffen(false)
@@ -726,6 +728,12 @@ export default function ProfilSeite() {
                     <p className="text-xs sf-text-2 mb-0.5">{t("EMAIL_GMAIL_ADRESSE")}</p>
                     <p className="text-sm font-medium sf-text">{emailGmailUser}</p>
                   </div>
+                  {emailAbsender && (
+                    <div>
+                      <p className="text-xs sf-text-2 mb-0.5">{t("EMAIL_ABSENDER_LABEL")}</p>
+                      <p className="text-sm sf-text">{emailAbsender}</p>
+                    </div>
+                  )}
                   <div>
                     <p className="text-xs sf-text-2 mb-0.5">{t("EMAIL_APP_PASSWORT")}</p>
                     <p className="text-sm sf-text font-mono tracking-widest">••••••••••••••••</p>
@@ -746,6 +754,7 @@ export default function ProfilSeite() {
               ) : (
                 <EmailKontoFormular
                   initialGmailUser={emailGmailUser}
+                  initialAbsender={emailAbsender}
                   istBearbeitung={emailKonfiguriert}
                   laden={emailLaden}
                   onSpeichern={speichernEmailConfig}
@@ -1783,27 +1792,30 @@ function VorlageFormular({
 
 function EmailKontoFormular({
   initialGmailUser,
+  initialAbsender,
   istBearbeitung,
   laden,
   onSpeichern,
   onAbbrechen,
 }: {
   initialGmailUser?: string
+  initialAbsender?: string
   istBearbeitung?: boolean
   laden?: boolean
-  onSpeichern: (gmailUser: string, gmailAppPassword: string) => void
+  onSpeichern: (gmailUser: string, gmailAppPassword: string, absender: string) => void
   onAbbrechen?: () => void
 }) {
   const t = useT()
   const [gmailUser, setGmailUser] = useState(initialGmailUser ?? "")
   const [gmailAppPassword, setGmailAppPassword] = useState("")
+  const [absender, setAbsender] = useState(initialAbsender ?? "")
 
   const inputKlasse = "w-full rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
 
   function submit(e: React.FormEvent) {
     e.preventDefault()
     if (!gmailUser.trim() || !gmailAppPassword.trim()) return
-    onSpeichern(gmailUser.trim(), gmailAppPassword.trim())
+    onSpeichern(gmailUser.trim(), gmailAppPassword.trim(), absender.trim())
   }
 
   return (
@@ -1833,6 +1845,17 @@ function EmailKontoFormular({
           autoComplete="new-password"
           className={`${inputKlasse} font-mono tracking-widest`}
         />
+      </div>
+      <div>
+        <p className="text-xs sf-text-2 mb-1">{t("EMAIL_ABSENDER_LABEL")}</p>
+        <input
+          type="text"
+          value={absender}
+          onChange={(e) => setAbsender(e.target.value)}
+          placeholder='Max Mustermann <max@beispiel.de>'
+          className={inputKlasse}
+        />
+        <p className="text-xs sf-text-3 mt-1">{t("EMAIL_ABSENDER_HINWEIS")}</p>
       </div>
       <div className="flex gap-2">
         {onAbbrechen && (
