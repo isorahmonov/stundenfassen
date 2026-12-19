@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react"
 import { auth, db } from "@/lib/firebase/client"
-import { addDoc, collection, getDocs, orderBy, query, serverTimestamp } from "firebase/firestore"
+import { addDoc, collection, deleteDoc, doc, getDocs, orderBy, query, serverTimestamp, setDoc } from "firebase/firestore"
 import { uid } from "@/lib/storage/firestore/shared"
 import {
   berechneVerfuegbarkeit,
@@ -32,6 +32,8 @@ import type { Locale } from "@/lib/i18n"
 import { EinrichtungsDialog, sollDialogOeffnen } from "../components/EinrichtungsDialog"
 import { KeinArbeitgeberKarte } from "../components/KeinArbeitgeberKarte"
 import { useLang, useT } from "@/app/components/LangProvider"
+import { type Zeitfenster, type Ueberschreibung, type UeberschneidungsEintrag, istKreuzMitternacht, vonBisValide, fensterZuBlock, effektiveBlöckeBerechnen, ermittleUeberschneidungen } from "@/lib/verfuegbarkeit/manuelleFenster"
+import { BaseDialog } from "../components/BaseDialog"
 
 // ─── Typen ───────────────────────────────────────────────────────────────────
 
@@ -83,6 +85,11 @@ function formatDauerMin(min: number): string {
 function uhrzeitZuMin(s: string): number {
   const [h, m] = s.split(":").map(Number)
   return h * 60 + m
+}
+
+function naechsterTag(datum: string): string {
+  const [y, m, d] = datum.split("-").map(Number)
+  return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10)
 }
 
 async function getToken(): Promise<string> {
@@ -185,6 +192,17 @@ export default function VerfuegbarkeitPage() {
   const letzterRefreshRef = useRef(0)
   const berechneFetchRef = useRef<(opts?: { force?: boolean }) => Promise<void>>(async () => {})
 
+  const [notizen, setNotizen] = useState<Record<string, string>>({})
+  const [notizBearbeitung, setNotizBearbeitung] = useState<string | null>(null)
+  const [notizText, setNotizText] = useState("")
+  const [ueberschreibungen, setUeberschreibungen] = useState<Record<string, Ueberschreibung>>({})
+  const [editorDatum, setEditorDatum] = useState<string | null>(null)
+  const [editorFenster, setEditorFenster] = useState<Zeitfenster[]>([])
+  const [editorFehler, setEditorFehler] = useState<string | null>(null)
+  const [ueberschneidungsDialog, setUeberschneidungsDialog] = useState<{
+    datum: string; fenster: Zeitfenster[]; eintraege: UeberschneidungsEintrag[]
+  } | null>(null)
+
   // Ausgewählter Arbeitgeber
   const selectedEmployer = alleAktiveArbeitgeber.find((e) => e.id === selectedEmployerId) ?? null
   const einst: VerfuegbarkeitsEinstellungenArbeitgeber = selectedEmployer?.verfuegbarkeit ?? NEUTRALE_EINSTELLUNGEN
@@ -213,6 +231,25 @@ export default function VerfuegbarkeitPage() {
     geplanteRepo.findAlle().then(setGeplanteSchichtenListe).catch(() => {})
 
     settingsRepo.get().then((s) => { if (s?.dokSprache) setDokSprache(s.dokSprache) }).catch(() => {})
+
+    const u = uid()
+    Promise.all([
+      getDocs(collection(db, "users", u, "slot_notizen")),
+      getDocs(collection(db, "users", u, "slot_ueberschreibungen")),
+    ]).then(([notizSnap, ubSnap]) => {
+      const nMap: Record<string, string> = {}
+      notizSnap.docs.forEach(nd => { nMap[nd.id] = nd.data().text as string })
+      setNotizen(nMap)
+      const ubMap: Record<string, Ueberschreibung> = {}
+      ubSnap.docs.forEach(nd => {
+        const d = nd.data()
+        ubMap[nd.id] = {
+          modus: (d.modus ?? "auto") as "auto" | "nicht_verfuegbar" | "manuell",
+          fenster: (d.fenster ?? []) as { von: string; bis: string }[],
+        }
+      })
+      setUeberschreibungen(ubMap)
+    }).catch(() => {})
   }, [])
 
   useEffect(() => { ladeArchiv() }, [])
@@ -407,31 +444,114 @@ export default function VerfuegbarkeitPage() {
     })
   }
 
-  async function nachExport() {
-    const ausgewaehlteBlöcke = verfBlöcke.filter((b) => ausgewaehlt.has(blockKey(b)))
-    const wochen = wochenDaten(startSonntagStr, anzahlWochen)
+  async function speichereNotiz(datum: string, text: string) {
+    const ref = doc(db, "users", uid(), "slot_notizen", datum)
+    if (text.trim() === "") {
+      await deleteDoc(ref)
+      setNotizen(prev => { const n = { ...prev }; delete n[datum]; return n })
+    } else {
+      await setDoc(ref, { text: text.trim(), geaendertAm: serverTimestamp() })
+      setNotizen(prev => ({ ...prev, [datum]: text.trim() }))
+    }
+    setNotizBearbeitung(null)
+  }
 
-    // KW-Nummern je nach kwSystem
+  async function speichereUeberschreibung(datum: string, ub: Ueberschreibung | null) {
+    const ref = doc(db, "users", uid(), "slot_ueberschreibungen", datum)
+    if (ub === null || ub.modus === "auto") {
+      await deleteDoc(ref)
+      setUeberschreibungen(prev => { const n = { ...prev }; delete n[datum]; return n })
+    } else {
+      await setDoc(ref, { modus: ub.modus, fenster: ub.fenster, geaendertAm: serverTimestamp() })
+      setUeberschreibungen(prev => ({ ...prev, [datum]: ub }))
+    }
+  }
+
+  async function handleSpeichern(datum: string) {
+    for (const f of editorFenster) {
+      if (!vonBisValide(f.von, f.bis)) {
+        setEditorFehler(t("SLOT_FEHLER_GLEICH"))
+        return
+      }
+    }
+    setEditorFehler(null)
+    if (editorFenster.length === 0) {
+      await speichereUeberschreibung(datum, null)
+      setEditorDatum(null)
+      return
+    }
+    const kalTermine = (termineNachDatum[datum] ?? [])
+      .filter(ev => ev.status !== "RELEASED" && !ev.uid.startsWith("geplant-"))
+    const schichtenHeute = geplanteSchichtenListe
+      .filter(s => s.datum === datum)
+      .map(s => ({ start: s.start, ende: s.ende }))
+
+    let alleEintraege: UeberschneidungsEintrag[] = []
+    for (const f of editorFenster) {
+      const isKreuz = istKreuzMitternacht(f.von, f.bis)
+      const nd = naechsterTag(datum)
+      const tNaechster = isKreuz
+        ? (termineNachDatum[nd] ?? []).filter(ev => ev.status !== "RELEASED" && !ev.uid.startsWith("geplant-"))
+        : undefined
+      const nsNaechster = isKreuz
+        ? geplanteSchichtenListe.filter(s => s.datum === nd).map(s => ({ start: s.start, ende: s.ende }))
+        : undefined
+      const eintraege = ermittleUeberschneidungen(
+        f,
+        kalTermine.map(ev => ({ beginn: ev.beginn, ende: ev.ende, titel: ev.titel, ganztaegig: ev.ganztaegig })),
+        schichtenHeute,
+        tNaechster?.map(ev => ({ beginn: ev.beginn, ende: ev.ende, titel: ev.titel, ganztaegig: ev.ganztaegig })),
+        nsNaechster,
+      )
+      alleEintraege = [...alleEintraege, ...eintraege.filter(e => !alleEintraege.some(ex => ex.zeit === e.zeit && ex.name === e.name))]
+    }
+    if (alleEintraege.length > 0) {
+      setUeberschneidungsDialog({ datum, fenster: editorFenster, eintraege: alleEintraege })
+      return
+    }
+    await speichereUeberschreibung(datum, { modus: "manuell", fenster: editorFenster })
+    setEditorDatum(null)
+  }
+
+  async function nachExport() {
+    const manuelleBlöcke = Object.entries(ueberschreibungen)
+      .filter(([_, ub]) => ub.modus === "manuell")
+      .flatMap(([datum, ub]) => ub.fenster.map(f => fensterZuBlock(datum, f)))
+    const ausgewaehlteAutoBlöcke = verfBlöcke
+      .filter(b => !ueberschreibungen[b.datum] || ueberschreibungen[b.datum].modus === "auto")
+      .filter(b => ausgewaehlt.has(blockKey(b)))
+    const exportBlöcke = [...ausgewaehlteAutoBlöcke, ...manuelleBlöcke]
+    const wochen = wochenDaten(startSonntagStr, anzahlWochen)
     let kwNummern: number[] = []
     if (einst.kwSystem === "tkmaxx" && einst.kwAnker) {
       const { tkWoche } = await import("@/lib/verfuegbarkeit/kwBerechnung")
       kwNummern = wochen.map((w) => tkWoche(w[0], einst.kwAnker!))
     }
-
     await addDoc(collection(db, "users", uid(), "verfuegbarkeit_archiv"), {
       erstelltAm: serverTimestamp(),
       datumVon: wochen[0][0],
       datumBis: wochen[wochen.length - 1][6],
       kalenderwochen: kwNummern,
-      gesamtMinuten: ausgewaehlteBlöcke.reduce((s, b) => s + b.dauerMin, 0),
-      bloecke: ausgewaehlteBlöcke.map((b) => ({ datum: b.datum, start: b.start, ende: b.ende })),
+      gesamtMinuten: exportBlöcke.reduce((s, b) => s + b.dauerMin, 0),
+      bloecke: exportBlöcke.map((b) => ({ datum: b.datum, start: b.start, ende: b.ende })),
       ...(selectedEmployerId ? { employerId: selectedEmployerId } : {}),
     })
     ladeArchiv()
   }
 
   // Abgeleitete Werte
-  const ausgewaehlteBlöcke = verfBlöcke.filter((b) => ausgewaehlt.has(blockKey(b)))
+  const manuelleBlöcke: VerfuegbarkeitsBlock[] = Object.entries(ueberschreibungen)
+    .filter(([_, ub]) => ub.modus === "manuell")
+    .flatMap(([datum, ub]) => ub.fenster.map(f => fensterZuBlock(datum, f)))
+  const kreuzMitternachtEnde: Record<string, string> = Object.fromEntries(
+    manuelleBlöcke
+      .filter(b => istKreuzMitternacht(b.start, b.ende))
+      .map(b => [naechsterTag(b.datum), b.ende])
+  )
+  const ausgewaehlteAutoBlöcke = verfBlöcke
+    .filter(b => !ueberschreibungen[b.datum] || ueberschreibungen[b.datum].modus === "auto")
+    .filter(b => ausgewaehlt.has(blockKey(b)))
+  const ausgewaehlteBlöcke = [...ausgewaehlteAutoBlöcke, ...manuelleBlöcke]
   const gesamtMin = ausgewaehlteBlöcke.reduce((s, b) => s + b.dauerMin, 0)
   const wochen = wochenDaten(startSonntagStr, anzahlWochen)
   const mindestStdText = `${(einst.mindestdauerMin / 60).toFixed(0).replace(".0", "")} Std`
@@ -506,7 +626,7 @@ export default function VerfuegbarkeitPage() {
                 <select
                   value={selectedEmployerId}
                   onChange={(e) => setSelectedEmployerId(e.target.value)}
-                  className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text"
+                  className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
                 >
                   {alleAktiveArbeitgeber.map((e) => (
                     <option key={e.id} value={e.id}>{e.name}</option>
@@ -524,7 +644,7 @@ export default function VerfuegbarkeitPage() {
                   if (!e.target.value) return
                   setStartSonntagStr(toISODatum(snapZuSonntag(new Date(e.target.value + "T12:00:00Z"))))
                 }}
-                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text"
+                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
               />
             </div>
 
@@ -533,7 +653,7 @@ export default function VerfuegbarkeitPage() {
               <select
                 value={anzahlWochen}
                 onChange={(e) => setAnzahlWochen(Number(e.target.value))}
-                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text"
+                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
               >
                 {[1, 2, 3, 4].map((n) => (
                   <option key={n} value={n}>{n}</option>
@@ -547,7 +667,7 @@ export default function VerfuegbarkeitPage() {
                 value={bundesland}
                 onChange={() => {/* wird aus Arbeitgeber gelesen */}}
                 disabled
-                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text opacity-60"
+                className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none opacity-60"
               >
                 {BUNDESLAENDER.map((bl) => (
                   <option key={bl.value} value={bl.value}>{bl.label} ({bl.value})</option>
@@ -632,6 +752,8 @@ export default function VerfuegbarkeitPage() {
                 onNachExport={nachExport}
                 onEinrichten={selectedEmployerId ? () => setEinrichtungsId(selectedEmployerId) : undefined}
                 locale={dokSprache}
+                ueberschreibungen={ueberschreibungen}
+                notizen={notizen}
               />
               <EmailVerfuegbarkeitButton
                 startSonntagStr={startSonntagStr}
@@ -642,6 +764,8 @@ export default function VerfuegbarkeitPage() {
                 onNachExport={nachExport}
                 onEinrichten={selectedEmployerId ? () => setEinrichtungsId(selectedEmployerId) : undefined}
                 locale={dokSprache}
+                ueberschreibungen={ueberschreibungen}
+                notizen={notizen}
               />
             </div>
           </div>
@@ -670,6 +794,17 @@ export default function VerfuegbarkeitPage() {
                     const termineHeute = (termineNachDatum[datum] ?? []).filter(
                       (termin) => termin.status !== "RELEASED",
                     )
+                    const ub = ueberschreibungen[datum]
+                    const folgetagEnde = kreuzMitternachtEnde[datum]
+                    const { blöcke: anzeigeBlöcke, nichtVerfuegbar: manuelNichtVerfuegbar } = effektiveBlöckeBerechnen(
+                      datum, ub, blöcke, folgetagEnde
+                    )
+                    const effektivNichtVerfuegbar = manuelNichtVerfuegbar ||
+                      ((!ub || ub.modus === "auto") && (!istErlaubt || !!feiertag))
+                    const hatNotiz = !!notizen[datum]
+                    const bearbeitetNotizHeute = notizBearbeitung === datum
+                    const editorOffen = editorDatum === datum
+                    const istAngepasst = ub?.modus === "manuell" || ub?.modus === "nicht_verfuegbar"
 
                     return (
                       <div
@@ -678,18 +813,51 @@ export default function VerfuegbarkeitPage() {
                           feiertag ? "border border-red-100 dark:border-red-900/40" : ""
                         }`}
                       >
-                        <div className="flex items-baseline justify-between mb-2">
+                        {/* Kopfzeile */}
+                        <div className="flex items-center justify-between mb-2">
                           <h3 className={`text-sm font-medium ${feiertag ? "text-red-600 dark:text-red-400" : "sf-text"}`}>
                             {formatTagKopf(datum, locale)}
                           </h3>
-                          {feiertag && (
-                            <span className="text-xs text-red-500 dark:text-red-400">{feiertag}</span>
-                          )}
+                          <div className="flex items-center gap-2">
+                            {feiertag && (
+                              <span className="text-xs text-red-500 dark:text-red-400">{feiertag}</span>
+                            )}
+                            <button
+                              onClick={() => { setNotizBearbeitung(bearbeitetNotizHeute ? null : datum); setNotizText(notizen[datum] ?? "") }}
+                              className="relative p-0.5 text-stone-400 hover:text-stone-600 dark:hover:text-neutral-300 transition-colors"
+                              aria-label={t("SLOT_NOTIZ_LABEL")}
+                            >
+                              <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M12 2H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h5l4-4V3a1 1 0 0 0-1-1z"/>
+                                <line x1="5" y1="6" x2="11" y2="6"/>
+                                <line x1="5" y1="9" x2="8" y2="9"/>
+                              </svg>
+                              {hatNotiz && <span className="absolute top-0 right-0 w-1.5 h-1.5 rounded-full bg-blue-500" />}
+                            </button>
+                          </div>
                         </div>
 
-                        {(!istErlaubt || feiertag) ? (
+                        {/* Notizfeld */}
+                        {bearbeitetNotizHeute && (
+                          <div className="mb-3">
+                            <textarea
+                              value={notizText}
+                              onChange={e => setNotizText(e.target.value.slice(0, 500))}
+                              placeholder={t("SLOT_NOTIZ_PLACEHOLDER")}
+                              rows={2}
+                              className="w-full rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text resize-none outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
+                            />
+                            <div className="flex gap-3 mt-1">
+                              <button onClick={() => speichereNotiz(datum, notizText)} className="text-xs text-blue-600 dark:text-blue-400 font-medium">{t("SPEICHERN")}</button>
+                              <button onClick={() => setNotizBearbeitung(null)} className="text-xs sf-text-3">{t("SCHLIESSEN")}</button>
+                            </div>
+                          </div>
+                        )}
+
+                        {/* Blöcke oder Nicht-verfügbar */}
+                        {effektivNichtVerfuegbar ? (
                           <p className="text-xs sf-text-3">{t("VERF_NICHT_VERFUEGBAR")}</p>
-                        ) : blöcke.length === 0 ? (
+                        ) : anzeigeBlöcke.length === 0 ? (
                           <>
                             <p className="text-xs sf-text-3">{t("VERF_KEINE_BLOECKE").replace("{min}", mindestStdText)}</p>
                             {termineHeute.length > 0 && <EreignisListe termine={termineHeute} />}
@@ -697,8 +865,18 @@ export default function VerfuegbarkeitPage() {
                         ) : (
                           <>
                             <div className="space-y-2 mb-3">
-                              {blöcke.map((b) => {
+                              {anzeigeBlöcke.map((b) => {
                                 const key = blockKey(b)
+                                const istNacht = istKreuzMitternacht(b.start, b.ende)
+                                const zeitLabel = `${b.start}–${b.ende}${istNacht ? ` (${t("SLOT_NAECHSTER_TAG")})` : ""}`
+                                if (ub?.modus === "manuell") {
+                                  return (
+                                    <div key={key} className="w-full flex items-center justify-between rounded-xl px-4 py-3 bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800">
+                                      <span className="text-sm font-medium font-mono sf-text">{zeitLabel}</span>
+                                      <span className="text-xs sf-text-3">{formatDauerMin(b.dauerMin)}</span>
+                                    </div>
+                                  )
+                                }
                                 const aktiv = ausgewaehlt.has(key)
                                 return (
                                   <button
@@ -710,9 +888,7 @@ export default function VerfuegbarkeitPage() {
                                         : "bg-stone-100 dark:bg-neutral-800 sf-text hover:bg-stone-200 dark:hover:bg-neutral-700"
                                     }`}
                                   >
-                                    <span className="text-sm font-medium font-mono">
-                                      {b.start}–{b.ende}
-                                    </span>
+                                    <span className="text-sm font-medium font-mono">{zeitLabel}</span>
                                     <span className={`text-xs ${aktiv ? "text-blue-100" : "sf-text-3"}`}>
                                       {formatDauerMin(b.dauerMin)}{aktiv ? " ✓" : ""}
                                     </span>
@@ -723,6 +899,64 @@ export default function VerfuegbarkeitPage() {
                             {termineHeute.length > 0 && <EreignisListe termine={termineHeute} />}
                           </>
                         )}
+
+                        {/* Verfügbarkeit ändern */}
+                        <div className="mt-3 pt-2 border-t border-stone-100 dark:border-white/5">
+                          {!editorOffen ? (
+                            <button
+                              onClick={() => { setEditorDatum(datum); setEditorFenster(ub?.modus === "manuell" ? [...ub.fenster] : []); setEditorFehler(null) }}
+                              className="flex items-center gap-1.5 text-xs sf-text-3 hover:sf-text transition-colors"
+                            >
+                              {t("SLOT_VERF_AENDERN")}
+                              {istAngepasst && <span className="ml-1 text-blue-600 dark:text-blue-400">{t("SLOT_ANGEPASST")}</span>}
+                            </button>
+                          ) : (
+                            <div className="space-y-2">
+                              {editorFenster.map((f, i) => (
+                                <div key={i} className="flex items-center gap-1.5 flex-wrap">
+                                  <span className="text-xs sf-text-3 w-6">{t("SLOT_VON_LABEL")}</span>
+                                  <input
+                                    type="time"
+                                    value={f.von}
+                                    onChange={e => { setEditorFehler(null); setEditorFenster(prev => prev.map((x, j) => j === i ? { ...x, von: e.target.value } : x)) }}
+                                    className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
+                                  />
+                                  <span className="text-xs sf-text-3 w-6">{t("SLOT_BIS_LABEL")}</span>
+                                  <input
+                                    type="time"
+                                    value={f.bis}
+                                    onChange={e => { setEditorFehler(null); setEditorFenster(prev => prev.map((x, j) => j === i ? { ...x, bis: e.target.value } : x)) }}
+                                    className="rounded-xl border border-stone-200 dark:border-neutral-700 sf-input px-3 py-2 text-sm sf-text outline-none focus:border-stone-400 dark:focus:border-neutral-500 focus:ring-2 focus:ring-stone-200 dark:focus:ring-neutral-700 transition-shadow"
+                                  />
+                                  <button
+                                    onClick={() => setEditorFenster(prev => prev.filter((_, j) => j !== i))}
+                                    className="text-xs text-red-500 dark:text-red-400 hover:text-red-700 dark:hover:text-red-300"
+                                    aria-label="Fenster löschen"
+                                  >✕</button>
+                                </div>
+                              ))}
+                              {editorFehler && <p className="text-xs text-red-600 dark:text-red-400">{editorFehler}</p>}
+                              <div className="flex flex-wrap gap-2 mt-1">
+                                <button
+                                  onClick={() => setEditorFenster(prev => [...prev, { von: "08:00", bis: "16:00" }])}
+                                  className="text-xs text-blue-600 dark:text-blue-400 font-medium"
+                                >{t("SLOT_ZEITFENSTER_HINZUFUEGEN")}</button>
+                                <button
+                                  onClick={async () => { await speichereUeberschreibung(datum, { modus: "nicht_verfuegbar", fenster: [] }); setEditorDatum(null) }}
+                                  className="text-xs sf-text-3 hover:sf-text transition-colors"
+                                >{t("SLOT_GANZER_TAG_NICHT_VERFUEGBAR")}</button>
+                                <button
+                                  onClick={async () => { await speichereUeberschreibung(datum, null); setEditorDatum(null) }}
+                                  className="text-xs sf-text-3 hover:sf-text transition-colors"
+                                >{t("SLOT_AUF_AUTO_ZURUECKSETZEN")}</button>
+                              </div>
+                              <div className="flex gap-3 mt-1">
+                                <button onClick={() => handleSpeichern(datum)} className="text-xs text-blue-600 dark:text-blue-400 font-medium">{t("SPEICHERN")}</button>
+                                <button onClick={() => { setEditorDatum(null); setEditorFehler(null) }} className="text-xs sf-text-3">{t("SCHLIESSEN")}</button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
                       </div>
                     )
                   })}
@@ -774,6 +1008,49 @@ export default function VerfuegbarkeitPage() {
             employersRepo.findAktive().then((emps) => setAlleAktiveArbeitgeber(emps)).catch(() => {})
           }}
         />
+      )}
+
+      {ueberschneidungsDialog && (
+        <BaseDialog maxWidth="max-w-sm" onBackdropClick={() => setUeberschneidungsDialog(null)}>
+          <div className="flex-shrink-0 px-6 pt-6 pb-2">
+            <h2 className="text-base font-bold sf-text">{t("SLOT_UEBERSCHNEIDUNG_TITEL")}</h2>
+          </div>
+          <div className="flex-1 overflow-y-auto px-6 pb-4">
+            <p className="text-sm sf-text-2 mb-3">{t("SLOT_UEBERSCHNEIDUNG_BODY")}</p>
+            <ul className="space-y-1">
+              {ueberschneidungsDialog.eintraege.map((e, i) => (
+                <li key={i} className="text-xs sf-text-2">
+                  <span className="font-medium">
+                    {e.typ === "schicht" ? t("SLOT_UEBERSCHNEIDUNG_SCHICHT") : "📅"}
+                  </span>{" "}
+                  {e.zeit && `${e.zeit} `}{e.name}
+                </li>
+              ))}
+            </ul>
+          </div>
+          <div
+            className="flex-shrink-0 px-6 pt-3 flex gap-2 justify-end"
+            style={{ paddingBottom: "max(1.25rem, env(safe-area-inset-bottom))" }}
+          >
+            <button
+              onClick={() => setUeberschneidungsDialog(null)}
+              className="rounded-xl border border-stone-200 dark:border-neutral-700 px-4 py-2.5 text-sm font-medium sf-text-2 hover:bg-stone-50 dark:hover:bg-white/5 transition-colors"
+            >
+              {t("SCHLIESSEN")}
+            </button>
+            <button
+              onClick={async () => {
+                const { datum, fenster } = ueberschneidungsDialog
+                await speichereUeberschreibung(datum, { modus: "manuell", fenster })
+                setEditorDatum(null)
+                setUeberschneidungsDialog(null)
+              }}
+              className="rounded-xl px-5 py-2.5 text-sm font-semibold text-white bg-blue-600 hover:bg-blue-700 active:scale-[.98] transition-all"
+            >
+              {t("SLOT_UEBERSCHNEIDUNG_BESTAETIGEN")}
+            </button>
+          </div>
+        </BaseDialog>
       )}
     </main>
   )

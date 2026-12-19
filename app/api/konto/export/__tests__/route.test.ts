@@ -186,6 +186,13 @@ describe("Erfolgspfad", () => {
     expect(mockVerifyIdToken).toHaveBeenCalledWith("tok-xyz")
     expect(res.status).toBe(200)
   })
+
+  it("enthält slot_notizen und slot_ueberschreibungen im Export", async () => {
+    const res = await GET(makeRequest({ token: "valid" }))
+    const body = JSON.parse(await res.text())
+    expect(Array.isArray(body.daten.slot_notizen)).toBe(true)
+    expect(Array.isArray(body.daten.slot_ueberschreibungen)).toBe(true)
+  })
 })
 
 // ── Datenschutz: keine sensitiven Daten im Export ────────────────────────────

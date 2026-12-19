@@ -237,6 +237,21 @@ export interface UiStrings {
   EMAIL_AKTUALISIEREN: string
   EMAIL_ANTWORT_AN_LABEL: string
   EMAIL_ANTWORT_AN_HINWEIS: string
+  SLOT_NOTIZ_LABEL: string
+  SLOT_NOTIZ_PLACEHOLDER: string
+  SLOT_VERF_AENDERN: string
+  SLOT_ZEITFENSTER_HINZUFUEGEN: string
+  SLOT_GANZER_TAG_NICHT_VERFUEGBAR: string
+  SLOT_AUF_AUTO_ZURUECKSETZEN: string
+  SLOT_FEHLER_GLEICH: string
+  SLOT_ANGEPASST: string
+  SLOT_NAECHSTER_TAG: string
+  SLOT_UEBERSCHNEIDUNG_TITEL: string
+  SLOT_UEBERSCHNEIDUNG_BODY: string
+  SLOT_UEBERSCHNEIDUNG_SCHICHT: string
+  SLOT_UEBERSCHNEIDUNG_BESTAETIGEN: string
+  SLOT_VON_LABEL: string
+  SLOT_BIS_LABEL: string
   // Steuer section
   STEUER_KLASSE: string
   STEUER_KIRCHENSTEUER: string
@@ -702,6 +717,21 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_AKTUALISIEREN: "Aktualisieren",
     EMAIL_ANTWORT_AN_LABEL: "Antwort an (optional)",
     EMAIL_ANTWORT_AN_HINWEIS: "Antworten gehen an diese Adresse. Der Versand läuft weiter über dein Gmail-Konto.",
+    SLOT_NOTIZ_LABEL: "Notiz",
+    SLOT_NOTIZ_PLACEHOLDER: "Notiz für diesen Tag (max. 500 Zeichen)",
+    SLOT_VERF_AENDERN: "Verfügbarkeit ändern",
+    SLOT_ZEITFENSTER_HINZUFUEGEN: "+ Zeitfenster",
+    SLOT_GANZER_TAG_NICHT_VERFUEGBAR: "Ganzer Tag nicht verfügbar",
+    SLOT_AUF_AUTO_ZURUECKSETZEN: "Auf automatisch zurücksetzen",
+    SLOT_FEHLER_GLEICH: "Von und Bis dürfen nicht identisch sein.",
+    SLOT_ANGEPASST: "angepasst",
+    SLOT_NAECHSTER_TAG: "(+1 Tag)",
+    SLOT_UEBERSCHNEIDUNG_TITEL: "Trotzdem verfügbar?",
+    SLOT_UEBERSCHNEIDUNG_BODY: "Das Zeitfenster überschneidet sich mit:",
+    SLOT_UEBERSCHNEIDUNG_SCHICHT: "Du hast an diesem Tag bereits eine Schicht eingetragen.",
+    SLOT_UEBERSCHNEIDUNG_BESTAETIGEN: "Ja, trotzdem eintragen",
+    SLOT_VON_LABEL: "Von",
+    SLOT_BIS_LABEL: "Bis",
     STEUER_KLASSE: "Steuerklasse",
     STEUER_KIRCHENSTEUER: "Kirchensteuer",
     STEUER_PAUSCHAL: "Lohnsteuer pauschal 25 % (§40a EStG)",
@@ -1138,6 +1168,21 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_AKTUALISIEREN: "Update",
     EMAIL_ANTWORT_AN_LABEL: "Reply-to (optional)",
     EMAIL_ANTWORT_AN_HINWEIS: "Replies go to this address. Emails are still sent via your Gmail account.",
+    SLOT_NOTIZ_LABEL: "Note",
+    SLOT_NOTIZ_PLACEHOLDER: "Note for this day (max. 500 chars)",
+    SLOT_VERF_AENDERN: "Change availability",
+    SLOT_ZEITFENSTER_HINZUFUEGEN: "+ Time window",
+    SLOT_GANZER_TAG_NICHT_VERFUEGBAR: "Whole day unavailable",
+    SLOT_AUF_AUTO_ZURUECKSETZEN: "Reset to automatic",
+    SLOT_FEHLER_GLEICH: "From and To must not be identical.",
+    SLOT_ANGEPASST: "adjusted",
+    SLOT_NAECHSTER_TAG: "(+1 day)",
+    SLOT_UEBERSCHNEIDUNG_TITEL: "Still available?",
+    SLOT_UEBERSCHNEIDUNG_BODY: "This time window overlaps with:",
+    SLOT_UEBERSCHNEIDUNG_SCHICHT: "You already have a shift on this day.",
+    SLOT_UEBERSCHNEIDUNG_BESTAETIGEN: "Yes, save anyway",
+    SLOT_VON_LABEL: "From",
+    SLOT_BIS_LABEL: "To",
     STEUER_KLASSE: "Tax class",
     STEUER_KIRCHENSTEUER: "Church tax",
     STEUER_PAUSCHAL: "Flat-rate wage tax 25% (§40a EStG)",
@@ -1574,6 +1619,21 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_AKTUALISIEREN: "Обновить",
     EMAIL_ANTWORT_AN_LABEL: "Ответить (необязательно)",
     EMAIL_ANTWORT_AN_HINWEIS: "Ответы будут отправлены на этот адрес. Письма по-прежнему отправляются через ваш Gmail.",
+    SLOT_NOTIZ_LABEL: "Заметка",
+    SLOT_NOTIZ_PLACEHOLDER: "Заметка для этого дня (макс. 500 символов)",
+    SLOT_VERF_AENDERN: "Изменить доступность",
+    SLOT_ZEITFENSTER_HINZUFUEGEN: "+ Временной слот",
+    SLOT_GANZER_TAG_NICHT_VERFUEGBAR: "Весь день недоступен",
+    SLOT_AUF_AUTO_ZURUECKSETZEN: "Вернуть к автоматическому",
+    SLOT_FEHLER_GLEICH: "От и До не должны совпадать.",
+    SLOT_ANGEPASST: "изменено",
+    SLOT_NAECHSTER_TAG: "(+1 день)",
+    SLOT_UEBERSCHNEIDUNG_TITEL: "Всё равно доступны?",
+    SLOT_UEBERSCHNEIDUNG_BODY: "Этот временной слот пересекается с:",
+    SLOT_UEBERSCHNEIDUNG_SCHICHT: "У вас уже есть смена в этот день.",
+    SLOT_UEBERSCHNEIDUNG_BESTAETIGEN: "Да, всё равно сохранить",
+    SLOT_VON_LABEL: "От",
+    SLOT_BIS_LABEL: "До",
     STEUER_KLASSE: "Налоговый класс",
     STEUER_KIRCHENSTEUER: "Церковный налог",
     STEUER_PAUSCHAL: "Паушальный налог 25% (§40a EStG)",
@@ -2010,6 +2070,21 @@ export const translations: Record<Locale, UiStrings> = {
     EMAIL_AKTUALISIEREN: "Mettre à jour",
     EMAIL_ANTWORT_AN_LABEL: "Répondre à (optionnel)",
     EMAIL_ANTWORT_AN_HINWEIS: "Les réponses iront à cette adresse. L'envoi se fait toujours via votre compte Gmail.",
+    SLOT_NOTIZ_LABEL: "Note",
+    SLOT_NOTIZ_PLACEHOLDER: "Note pour ce jour (max. 500 caractères)",
+    SLOT_VERF_AENDERN: "Modifier la disponibilité",
+    SLOT_ZEITFENSTER_HINZUFUEGEN: "+ Plage horaire",
+    SLOT_GANZER_TAG_NICHT_VERFUEGBAR: "Toute la journée indisponible",
+    SLOT_AUF_AUTO_ZURUECKSETZEN: "Réinitialiser à automatique",
+    SLOT_FEHLER_GLEICH: "De et À ne peuvent pas être identiques.",
+    SLOT_ANGEPASST: "ajusté",
+    SLOT_NAECHSTER_TAG: "(+1 jour)",
+    SLOT_UEBERSCHNEIDUNG_TITEL: "Disponible quand même?",
+    SLOT_UEBERSCHNEIDUNG_BODY: "Cette plage horaire chevauche:",
+    SLOT_UEBERSCHNEIDUNG_SCHICHT: "Vous avez déjà un quart ce jour-là.",
+    SLOT_UEBERSCHNEIDUNG_BESTAETIGEN: "Oui, enregistrer quand même",
+    SLOT_VON_LABEL: "De",
+    SLOT_BIS_LABEL: "À",
     STEUER_KLASSE: "Classe fiscale",
     STEUER_KIRCHENSTEUER: "Taxe ecclésiastique",
     STEUER_PAUSCHAL: "Impôt salarial forfaitaire 25 % (§40a EStG)",

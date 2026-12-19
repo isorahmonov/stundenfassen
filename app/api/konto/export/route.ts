@@ -81,6 +81,8 @@ export async function GET(req: NextRequest) {
       emailVorlagenSnap,
       abgleichSnap,
       verfuegbarkeitArchivSnap,
+      slotNotizenSnap,
+      slotUeberschreibungenSnap,
       secretsSnap,
       kalenderSnap,
     ] = await Promise.all([
@@ -93,6 +95,8 @@ export async function GET(req: NextRequest) {
       userRef.collection("email_vorlagen").get(),
       userRef.collection("abgleich").get(),
       userRef.collection("verfuegbarkeit_archiv").get(),
+      userRef.collection("slot_notizen").get(),
+      userRef.collection("slot_ueberschreibungen").get(),
       secretsRef.get(),
       secretsRef.collection("kalender").get(),
     ])
@@ -117,6 +121,8 @@ export async function GET(req: NextRequest) {
         email_vorlagen: snapshotZuListe(emailVorlagenSnap),
         abgleich: snapshotZuListe(abgleichSnap),
         verfuegbarkeit_archiv: snapshotZuListe(verfuegbarkeitArchivSnap),
+        slot_notizen: snapshotZuListe(slotNotizenSnap),
+        slot_ueberschreibungen: snapshotZuListe(slotUeberschreibungenSnap),
       },
       zugangsdaten: {
         // Passwort wird NICHT exportiert — nur ob es hinterlegt ist

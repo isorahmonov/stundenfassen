@@ -25,6 +25,8 @@ export interface EmailVerfuegbarkeitProps {
   onNachExport: () => Promise<void>
   onEinrichten?: () => void
   locale?: Locale
+  ueberschreibungen?: Record<string, import("@/lib/verfuegbarkeit/manuelleFenster").Ueberschreibung>
+  notizen?: Record<string, string>
 }
 
 async function blobZuBase64(blob: Blob): Promise<string> {
@@ -123,6 +125,8 @@ export default function EmailVerfuegbarkeitButtonInner({
   onNachExport,
   onEinrichten,
   locale = "de",
+  ueberschreibungen,
+  notizen,
 }: EmailVerfuegbarkeitProps) {
   const t = useT()
   const [dialogOffen, setDialogOffen] = useState(false)
@@ -216,6 +220,8 @@ export default function EmailVerfuegbarkeitButtonInner({
           personalnummer={personalnummer || undefined}
           fusszeilenText={einst.pdf?.fusszeilenText}
           locale={locale}
+          ueberschreibungen={ueberschreibungen}
+          notizen={notizen}
         />,
       ).toBlob()
 

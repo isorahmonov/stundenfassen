@@ -9,7 +9,9 @@ import { feiertagName } from "@/lib/calc/holidays"
 import { wochenDaten } from "@/lib/verfuegbarkeit/wochenDaten"
 import type { Locale } from "@/lib/i18n"
 import { pdfStrings } from "@/lib/pdf/pdfStrings"
-import { APP_NAME } from "@/lib/brand"
+import { APP_NAME, APP_VERSION, WEBSITE_URL, KONTAKT_EMAIL, COPYRIGHT_JAHR } from "@/lib/brand"
+import { type Ueberschreibung, filtereEmojis, istKreuzMitternacht } from "@/lib/verfuegbarkeit/manuelleFenster"
+import { ShiftslotLogoGrau } from "@/app/components/pdf/ShiftslotLogoGrau"
 
 type KwSystem = "tkmaxx" | "iso" | "keine"
 
@@ -49,7 +51,10 @@ function blockKey(b: VerfuegbarkeitsBlock): string {
 }
 
 const s = StyleSheet.create({
-  page: { padding: 40, fontFamily: "NotoSans", fontSize: 9, color: "#1c1917" },
+  page: {
+    paddingTop: 40, paddingLeft: 40, paddingRight: 40, paddingBottom: 70,
+    fontFamily: "NotoSans", fontSize: 9, color: "#1c1917",
+  },
   header: { flexDirection: "row", justifyContent: "space-between", marginBottom: 16 },
   headerLeft: { flex: 1 },
   headerTitle: { fontSize: 14, fontFamily: "NotoSans", fontWeight: 700, marginBottom: 4 },
@@ -79,17 +84,20 @@ const s = StyleSheet.create({
   thWt: { width: 65, fontSize: 7, color: "#78716c", fontFamily: "NotoSans", fontWeight: 700 },
   thDatum: { width: 70, fontSize: 7, color: "#78716c", fontFamily: "NotoSans", fontWeight: 700 },
   thZeit: { flex: 1, fontSize: 7, color: "#78716c", fontFamily: "NotoSans", fontWeight: 700 },
+  thNotiz: { width: 110, fontSize: 7, color: "#78716c", fontFamily: "NotoSans", fontWeight: 700 },
   tdWt: { width: 65, fontSize: 8 },
   tdDatum: { width: 70, fontSize: 8, color: "#57534e" },
   tdZeit: { flex: 1, fontSize: 8 },
   tdNv: { flex: 1, fontSize: 8, color: "#a8a29e" },
+  tdNotiz: { width: 110, fontSize: 8, color: "#57534e" },
   summeRow: {
     flexDirection: "row", justifyContent: "flex-end",
     paddingTop: 6, marginTop: 2,
   },
   summeText: { fontSize: 8, fontFamily: "NotoSans", fontWeight: 700 },
-  footer: { position: "absolute", bottom: 30, left: 40, right: 40 },
-  footerText: { fontSize: 7, color: "#a8a29e", textAlign: "center" },
+  footer: { position: "absolute", bottom: 20, left: 40, right: 40 },
+  footerLine: { flexDirection: "row", alignItems: "center", marginBottom: 2 },
+  footerText: { fontSize: 7, color: "#a8a29e" },
 })
 
 interface Props {
@@ -105,6 +113,8 @@ interface Props {
   personalnummer?: string
   fusszeilenText?: string
   locale?: Locale
+  ueberschreibungen?: Record<string, Ueberschreibung>
+  notizen?: Record<string, string>
 }
 
 export function VerfuegbarkeitPDF({
@@ -120,10 +130,14 @@ export function VerfuegbarkeitPDF({
   personalnummer,
   fusszeilenText,
   locale = "de",
+  ueberschreibungen,
+  notizen,
 }: Props) {
   const str = pdfStrings[locale]
   const ausgewaehlteKeys = new Set(ausgewaehlt.map(blockKey))
   const wochen = wochenDaten(startSonntagStr, anzahlWochen)
+  const fusszeilenAnzeige = fusszeilenText !== undefined ? fusszeilenText : APP_NAME
+  const websiteAnzeige = WEBSITE_URL.replace("https://", "")
 
   return (
     <Document title={str.verfuegbarkeit} author={mitarbeiterName}>
@@ -182,6 +196,7 @@ export function VerfuegbarkeitPDF({
                   <Text style={s.thWt}>{str.wochentag}</Text>
                   <Text style={s.thDatum}>{str.datum}</Text>
                   <Text style={s.thZeit}>{str.verfuegbareZeit}</Text>
+                  <Text style={s.thNotiz}>{str.notiz}</Text>
                 </View>
 
                 {/* Zeilen in Anzeigereihenfolge */}
@@ -194,11 +209,15 @@ export function VerfuegbarkeitPDF({
                   const tagesBlöcke = ausgewaehlt.filter(
                     (b) => b.datum === datum && ausgewaehlteKeys.has(blockKey(b)),
                   )
-                  const nichtVerfuegbar = istSo || tagesBlöcke.length === 0
+                  const ub = ueberschreibungen?.[datum]
+                  const nichtVerfuegbar = ub?.modus === "nicht_verfuegbar" ||
+                    ((istSo || tagesBlöcke.length === 0) && ub?.modus !== "manuell")
+                  const notiz = notizen?.[datum] ? filtereEmojis(notizen[datum]) : ""
 
                   return (
                     <View
                       key={datum}
+                      wrap={false}
                       style={[
                         s.tableRow,
                         feiertag ? s.rowFeiertag : istSo ? s.rowSonntag : {},
@@ -213,9 +232,13 @@ export function VerfuegbarkeitPDF({
                         <Text style={s.tdNv}>{str.nichtVerfuegbar}</Text>
                       ) : (
                         <Text style={s.tdZeit}>
-                          {tagesBlöcke.map((b) => `${b.start}–${b.ende}`).join(" · ")}
+                          {tagesBlöcke.map((b) => {
+                            const annotation = istKreuzMitternacht(b.start, b.ende) ? " (+1)" : ""
+                            return `${b.start}–${b.ende}${annotation}`
+                          }).join(" · ")}
                         </Text>
                       )}
+                      <Text style={s.tdNotiz}>{notiz}</Text>
                     </View>
                   )
                 })}
@@ -229,12 +252,23 @@ export function VerfuegbarkeitPDF({
           )
         })}
 
-        {/* Fußzeile */}
-        {(fusszeilenText !== undefined ? fusszeilenText : APP_NAME) ? (
-          <View style={s.footer} fixed>
-            <Text style={s.footerText}>{fusszeilenText ?? APP_NAME}</Text>
+        {/* Fußzeile (auf jeder Seite) */}
+        <View style={s.footer} fixed>
+          {fusszeilenAnzeige ? (
+            <View style={s.footerLine}>
+              <ShiftslotLogoGrau />
+              <Text style={[s.footerText, { marginLeft: 4 }]}>{fusszeilenAnzeige}</Text>
+            </View>
+          ) : null}
+          <View style={[s.footerLine, { justifyContent: "space-between" }]}>
+            <Text style={s.footerText}>{websiteAnzeige}</Text>
+            <Text style={s.footerText}>{KONTAKT_EMAIL}</Text>
           </View>
-        ) : null}
+          <View style={[s.footerLine, { justifyContent: "space-between" }]}>
+            <Text style={s.footerText}>{"© "}{COPYRIGHT_JAHR}</Text>
+            <Text style={s.footerText}>{str.version} {APP_VERSION}</Text>
+          </View>
+        </View>
       </Page>
     </Document>
   )

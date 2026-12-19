@@ -25,6 +25,8 @@ interface PdfStrings {
   verfuegbareZeit: string
   nichtVerfuegbar: string
   summe: string
+  notiz: string
+  version: string
 }
 
 const de: PdfStrings = {
@@ -52,6 +54,8 @@ const de: PdfStrings = {
   verfuegbareZeit: "Verfügbare Zeit",
   nichtVerfuegbar: "nicht verfügbar",
   summe: "Summe",
+  notiz: "Notiz",
+  version: "Version",
 }
 
 const en: PdfStrings = {
@@ -79,6 +83,8 @@ const en: PdfStrings = {
   verfuegbareZeit: "Available Time",
   nichtVerfuegbar: "not available",
   summe: "Total",
+  notiz: "Note",
+  version: "Version",
 }
 
 const ru: PdfStrings = {
@@ -106,6 +112,8 @@ const ru: PdfStrings = {
   verfuegbareZeit: "Доступное время",
   nichtVerfuegbar: "недоступно",
   summe: "Итого",
+  notiz: "Заметка",
+  version: "Версия",
 }
 
 const fr: PdfStrings = {
@@ -133,6 +141,8 @@ const fr: PdfStrings = {
   verfuegbareZeit: "Temps disponible",
   nichtVerfuegbar: "non disponible",
   summe: "Total",
+  notiz: "Note",
+  version: "Version",
 }
 
 export const pdfStrings: Record<Locale, PdfStrings> = { de, en, ru, fr }

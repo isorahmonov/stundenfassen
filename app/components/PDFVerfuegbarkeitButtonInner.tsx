@@ -24,6 +24,8 @@ export interface PDFVerfuegbarkeitProps {
   onNachExport: () => Promise<void>
   onEinrichten?: () => void
   locale?: Locale
+  ueberschreibungen?: Record<string, import("@/lib/verfuegbarkeit/manuelleFenster").Ueberschreibung>
+  notizen?: Record<string, string>
 }
 
 function letzterSonntagStr(startSonntagStr: string, anzahlWochen: number): string {
@@ -41,6 +43,8 @@ export default function PDFVerfuegbarkeitButtonInner({
   onNachExport,
   onEinrichten,
   locale = "de",
+  ueberschreibungen,
+  notizen,
 }: PDFVerfuegbarkeitProps) {
   const t = useT()
   const [laden, setLaden] = useState(false)
@@ -74,6 +78,8 @@ export default function PDFVerfuegbarkeitButtonInner({
           personalnummer={personalnummer}
           fusszeilenText={fusszeilenText}
           locale={locale}
+          ueberschreibungen={ueberschreibungen}
+          notizen={notizen}
         />,
       ).toBlob()
 
